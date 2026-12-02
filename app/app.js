@@ -4,6 +4,8 @@ const list = document.querySelector('[data-testid="incident-list"]');
 const loader = document.querySelector('[data-testid="loader"]');
 const empty = document.querySelector('[data-testid="empty"]');
 const error = document.querySelector('[role="alert"]');
+const confirmDialog = document.querySelector('[data-testid="confirm"]');
+const confirmId = confirmDialog.querySelector('[data-confirm-id]');
 const rows = new Map();
 const acked = new Set();
 const pending = new Set();
@@ -17,6 +19,7 @@ const formatter = new Intl.DateTimeFormat(undefined, {
   timeZoneName: 'short',
 });
 let fetching = false;
+let confirmationId = null;
 
 function showError(message) {
   error.textContent = message;
@@ -39,14 +42,32 @@ function updateAction(row, id) {
     button.dataset.testid = 'ack';
     button.textContent = 'Ack';
     button.setAttribute('aria-label', `Ack incident ${id}`);
-    button.addEventListener('click', () => acknowledge(id));
+    button.addEventListener('click', () => confirmAcknowledge(id));
     action.replaceChildren(button);
   }
   button.disabled = pending.has(id);
 }
 
+function confirmAcknowledge(id) {
+  if (pending.has(id) || acked.has(id) || confirmDialog.open) return;
+  confirmationId = id;
+  confirmId.textContent = id;
+  confirmDialog.returnValue = '';
+  confirmDialog.showModal();
+}
+
+confirmDialog.addEventListener('close', () => {
+  const id = confirmationId;
+  confirmationId = null;
+  if (id && confirmDialog.returnValue === 'ack') acknowledge(id);
+});
+
 async function acknowledge(id) {
   if (pending.has(id) || acked.has(id)) return;
+  if (!rows.has(id)) {
+    showError(`Incident ${id} is no longer available.`);
+    return;
+  }
   pending.add(id);
   updateAction(rows.get(id), id);
   try {
